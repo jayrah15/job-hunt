@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  job-hunt-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: job-hunt-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - FIRECRAWL_API_KEY=${FIRECRAWL_API_KEY}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+    networks:
+      - job-hunt-network
+
+networks:
+  job-hunt-network:
+    driver: bridge
+
