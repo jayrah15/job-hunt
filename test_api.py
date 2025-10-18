@@ -4,8 +4,14 @@ Simple test script for the Job Hunt API
 import requests
 import json
 import time
+import sys
+import io
 
-API_URL = "http://localhost:8000"
+# Fix Windows console encoding for emojis
+if sys.platform == 'win32':
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+
+API_URL = "https://job-hunt-production-1e65.up.railway.app"
 
 def test_health_check():
     """Test the health check endpoint"""
@@ -20,7 +26,16 @@ def test_root_endpoint():
     print("Testing root endpoint...")
     response = requests.get(f"{API_URL}/")
     print(f"Status: {response.status_code}")
-    print(f"Response: {json.dumps(response.json(), indent=2)}\n")
+    
+    # Root endpoint returns HTML (web interface), not JSON
+    if response.headers.get('content-type', '').startswith('text/html'):
+        print(f"Response: HTML page (Web Interface) - {len(response.text)} bytes\n")
+    else:
+        try:
+            print(f"Response: {json.dumps(response.json(), indent=2)}\n")
+        except:
+            print(f"Response: {response.text[:200]}...\n")
+    
     return response.status_code == 200
 
 def test_job_search(resume, jobs_page_url=None, num_jobs=3):

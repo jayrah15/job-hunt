@@ -36,18 +36,23 @@ def scrape_jobs_page(jobs_page_url: str) -> Optional[str]:
             json={
                 "url": jobs_page_url,
                 "formats": ["markdown"]
-            }
+            },
+            timeout=30  # 30 second timeout
         )
         
         if response.status_code == 200:
-            result = response.json()
+            try:
+                result = response.json()
+            except json.JSONDecodeError as e:
+                raise Exception(f"Invalid JSON response from Firecrawl: {str(e)}, Response: {response.text[:200]}")
+            
             if result.get('success'):
                 return result['data']['markdown']
             else:
                 raise Exception(f"Failed to scrape: {result.get('message', 'Unknown error')}")
         else:
-            raise Exception(f"Error {response.status_code}: {response.text}")
-            
+            raise Exception(f"Error {response.status_code}: {response.text[:500]}")
+                
     except Exception as e:
         raise Exception(f"An error occurred while scraping: {str(e)}")
 
@@ -92,18 +97,37 @@ def extract_job_links(html_content: str, num_jobs: int = 5) -> List[str]:
         if completion.choices:
             response_content = completion.choices[0].message.content.strip()
             
+            # Check if response is empty
+            if not response_content:
+                print("Warning: Empty response from OpenAI")
+                return []
+            
             # Remove markdown code blocks if present
             if response_content.startswith("```"):
                 lines = response_content.split('\n')
                 response_content = '\n'.join(lines[1:-1]) if len(lines) > 2 else response_content
                 response_content = response_content.replace("```json", "").replace("```", "").strip()
             
-            result = json.loads(response_content)
-            return result.get('apply_links', [])
+            # Validate JSON before parsing
+            if not response_content:
+                print("Warning: Empty response after cleaning")
+                return []
+            
+            try:
+                result = json.loads(response_content)
+                return result.get('apply_links', [])
+            except json.JSONDecodeError as je:
+                print(f"JSON Decode Error: {je}")
+                print(f"Response content: {response_content[:200]}")
+                return []
         else:
             return []
             
+    except json.JSONDecodeError as e:
+        print(f"JSON parsing error in extract_job_links: {str(e)}")
+        return []
     except Exception as e:
+        print(f"Error in extract_job_links: {str(e)}")
         raise Exception(f"An error occurred during link extraction: {str(e)}")
 
 
@@ -145,17 +169,31 @@ def extract_job_details(job_url: str) -> Optional[Dict]:
                         "required": ["job_title", "sub_division_of_organization", "key_skills", "compensation", "location", "apply_link"]
                     }
                 }
-            }
+            },
+            timeout=30  # 30 second timeout
         )
         
         if response.status_code == 200:
-            result = response.json()
+            try:
+                result = response.json()
+            except json.JSONDecodeError as e:
+                print(f"JSON decode error for job {job_url}: {str(e)}")
+                print(f"Response text: {response.text[:200]}")
+                return None
+            except Exception as e:
+                print(f"Error parsing response for job {job_url}: {str(e)}")
+                return None
+                
             if result.get('success'):
                 return result['data']['extract']
         return None
         
+    except requests.exceptions.JSONDecodeError as e:
+        print(f"Requests JSON decode error for job {job_url}: {str(e)}")
+        return None
     except Exception as e:
         # Silently fail for individual job extractions
+        print(f"Error extracting job details for {job_url}: {str(e)}")
         return None
 
 
